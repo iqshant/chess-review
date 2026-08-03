@@ -1,0 +1,31 @@
+{
+  "sourceDir": "/Users/iqshant/Downloads/chess review/node_modules/stockfish/src",
+  "files": [
+    "stockfish-17.1-8e4d048-part-0.wasm",
+    "stockfish-17.1-8e4d048-part-1.wasm",
+    "stockfish-17.1-8e4d048-part-2.wasm",
+    "stockfish-17.1-8e4d048-part-3.wasm",
+    "stockfish-17.1-8e4d048-part-4.wasm",
+    "stockfish-17.1-8e4d048-part-5.wasm",
+    "stockfish-17.1-8e4d048.js",
+    "stockfish-17.1-asm-341ff22.js",
+    "stockfish-17.1-lite-51f59da.js",
+    "stockfish-17.1-lite-51f59da.wasm",
+    "stockfish-17.1-lite-single-03e3232.js",
+    "stockfish-17.1-lite-single-03e3232.wasm",
+    "stockfish-17.1-single-a496a04-part-0.wasm",
+    "stockfish-17.1-single-a496a04-part-1.wasm",
+    "stockfish-17.1-single-a496a04-part-2.wasm",
+    "stockfish-17.1-single-a496a04-part-3.wasm",
+    "stockfish-17.1-single-a496a04-part-4.wasm",
+    "stockfish-17.1-single-a496a04-part-5.wasm",
+    "stockfish-17.1-single-a496a04.js"
+  ],
+  "jsEntries": [
+    "stockfish-17.1-lite-single-03e3232.js",
+    "stockfish-17.1-single-a496a04.js",
+    "stockfish-17.1-lite-51f59da.js",
+    "stockfish-17.1-8e4d048.js",
+    "stockfish-17.1-asm-341ff22.js"
+  ]
+}

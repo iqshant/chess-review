@@ -1,8 +1,8 @@
 import { Chessboard } from "react-chessboard";
+import { centipawnsToWhiteWinPercent } from "../engine/stockfishClient.js";
 
-// The eval bar stays a static placeholder until Step 3 wires up the engine —
-// everything else here (board position, player plates, move navigation) is
-// now driven by real game state via useChessGame.
+// Eval bar is now driven by real Stockfish output (see App.jsx + useStockfish),
+// board position and move nav come from useChessGame.
 
 function PlayerPlate({ name, elo, accuracy, color }) {
   return (
@@ -28,13 +28,48 @@ function PlayerPlate({ name, elo, accuracy, color }) {
   );
 }
 
-function EvalBar() {
-  // Placeholder split — Step 3 drives this from live centipawn evaluation.
+function formatEvalLabel(evaluation) {
+  if (!evaluation) return "···";
+  if (evaluation.type === "mate") {
+    return evaluation.value === 0
+      ? "#"
+      : `${evaluation.value > 0 ? "" : "-"}M${Math.abs(evaluation.value)}`;
+  }
+  const pawns = evaluation.value / 100;
+  const sign = pawns > 0 ? "+" : "";
+  return `${sign}${pawns.toFixed(1)}`;
+}
+
+function evalToWhitePercent(evaluation) {
+  if (!evaluation) return 50;
+  if (evaluation.type === "mate") {
+    return evaluation.value > 0 ? 99 : evaluation.value < 0 ? 1 : 50;
+  }
+  return centipawnsToWhiteWinPercent(evaluation.value);
+}
+
+function EvalBar({ evaluation, thinking }) {
+  const whitePercent = evalToWhitePercent(evaluation);
+  const label = formatEvalLabel(evaluation);
+
   return (
-    <div className="hairline flex h-full w-6 flex-col overflow-hidden rounded-sm bg-eval-black">
-      <div className="w-full bg-eval-white" style={{ height: "52%" }} />
-      <div className="flex flex-1 items-start justify-center pt-1">
-        <span className="font-mono text-[10px] text-ink-faint">+0.2</span>
+    <div
+      className={`hairline relative flex h-full w-6 flex-col overflow-hidden rounded-sm bg-eval-black transition-opacity ${
+        thinking ? "opacity-70" : "opacity-100"
+      }`}
+    >
+      {/* Black's share, top — mirrors the Black plate sitting above the board */}
+      <div style={{ height: `${100 - whitePercent}%` }} />
+      {/* White's share, bottom, grows/shrinks with the live evaluation */}
+      <div
+        className="w-full bg-eval-white transition-[height] duration-500 ease-out"
+        style={{ height: `${whitePercent}%` }}
+      />
+      <div
+        className="absolute left-1/2 -translate-x-1/2 rounded-sm bg-panel px-1 py-0.5 font-mono text-[9px] leading-none text-ink shadow-goldline"
+        style={{ top: `calc(${100 - whitePercent}% - 8px)` }}
+      >
+        {label}
       </div>
     </div>
   );
@@ -72,6 +107,8 @@ export default function BoardStage({
   headers,
   moveLabel,
   nav,
+  evaluation,
+  engineThinking,
 }) {
   const whiteName = headers?.White || "White";
   const blackName = headers?.Black || "Black";
@@ -83,7 +120,7 @@ export default function BoardStage({
       <PlayerPlate name={blackName} elo={blackElo} accuracy="—" color="black" />
 
       <div className="flex gap-3">
-        <EvalBar />
+        <EvalBar evaluation={evaluation} thinking={engineThinking} />
         <div className="hairline shadow-lift flex-1 rounded-md bg-panel p-3">
           <Chessboard
             position={fen}
