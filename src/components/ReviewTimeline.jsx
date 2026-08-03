@@ -18,28 +18,49 @@ function AccuracyCard({ name, color }) {
       </span>
       <span className="font-display text-2xl text-gold-bright">—%</span>
       <span
-        className={`h-1.5 w-6 rounded-full ${
+        className={`h-1.5 w-6 rounded-full border border-hairline ${
           color === "white" ? "bg-eval-white" : "bg-eval-black"
-        } border border-hairline`}
+        }`}
       />
     </div>
   );
 }
 
-function MoveRowPlaceholder({ index }) {
+// Groups the flat verbose move list into { number, white, black } pairs so
+// the sidebar reads like a scoresheet: "12. Nf3   Nc6"
+function pairMoves(moves) {
+  const pairs = [];
+  for (let i = 0; i < moves.length; i += 2) {
+    pairs.push({
+      number: i / 2 + 1,
+      white: { move: moves[i], index: i },
+      black: moves[i + 1] ? { move: moves[i + 1], index: i + 1 } : null,
+    });
+  }
+  return pairs;
+}
+
+function MoveChip({ entry, isActive, onSelect }) {
+  if (!entry) return <span className="flex-1" />;
   return (
-    <div className="flex items-center gap-2.5 rounded-sm px-2 py-1.5 hover:bg-panel2 transition-colors">
-      <span className="w-5 font-mono text-xs text-ink-faint tabular-nums">
-        {index}
-      </span>
-      <span className="h-2 w-2 flex-shrink-0 rounded-full bg-ink-faint/40" />
-      <span className="font-mono text-sm text-ink-muted">···</span>
-      <span className="ml-auto font-mono text-xs text-ink-faint">—</span>
-    </div>
+    <button
+      onClick={() => onSelect(entry.index)}
+      className={`flex-1 rounded-sm px-2 py-1 text-left font-mono text-sm transition-colors ${
+        isActive
+          ? "bg-gold/15 text-gold-bright"
+          : "text-ink hover:bg-panel2"
+      }`}
+    >
+      {entry.move.san}
+      {entry.move.isMate ? "#" : entry.move.isCheck ? "+" : ""}
+    </button>
   );
 }
 
-export default function ReviewTimeline() {
+export default function ReviewTimeline({ moves, currentIndex, onSelect, error }) {
+  const pairs = pairMoves(moves);
+  const hasGame = moves.length > 0;
+
   return (
     <aside className="hairline shadow-lift flex h-full flex-col rounded-md bg-panel">
       <div className="border-b border-hairline p-4">
@@ -51,12 +72,32 @@ export default function ReviewTimeline() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-2 py-2">
-        <p className="px-2 py-6 text-center font-body text-sm text-ink-faint">
-          Paste a PGN and analyze to see the move-by-move breakdown here.
-        </p>
-        {/* Placeholder rows — replaced by real move data in Step 4 */}
-        {Array.from({ length: 6 }).map((_, i) => (
-          <MoveRowPlaceholder key={i} index={i + 1} />
+        {error && (
+          <p className="px-2 py-4 font-body text-sm text-move-blunder">{error}</p>
+        )}
+
+        {!hasGame && !error && (
+          <p className="px-2 py-6 text-center font-body text-sm text-ink-faint">
+            Paste a PGN and analyze to see the move-by-move breakdown here.
+          </p>
+        )}
+
+        {pairs.map((pair) => (
+          <div key={pair.number} className="flex items-center gap-1.5">
+            <span className="w-6 flex-shrink-0 font-mono text-xs text-ink-faint tabular-nums">
+              {pair.number}.
+            </span>
+            <MoveChip
+              entry={pair.white}
+              isActive={currentIndex === pair.white.index}
+              onSelect={onSelect}
+            />
+            <MoveChip
+              entry={pair.black}
+              isActive={pair.black && currentIndex === pair.black.index}
+              onSelect={onSelect}
+            />
+          </div>
         ))}
       </div>
 

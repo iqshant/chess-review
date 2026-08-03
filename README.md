@@ -1,11 +1,14 @@
 # Game Review — Chess Analysis App
 
-## Step 1 of 4 — scaffold + UI shell
+## Step 2 of 4 — chess.js + react-chessboard
 
-This step sets up the project and the full visual frame: dark/gold theme,
-header, board stage (with a placeholder eval bar and checkerboard), the PGN
-input panel, and the review sidebar with placeholder accuracy cards and a
-move-classification legend. No chess logic or engine yet — that's Steps 2–3.
+The board is now real. Paste a PGN (or click "Try a sample game") and hit
+Analyze — `chess.js` parses it, `react-chessboard` renders each position,
+and the sidebar shows the actual move list as a scoresheet. You can step
+through the game by clicking any move, the nav buttons under the board, or
+the arrow keys (←/→ step, ↑/↓ jump to start/end). Accuracy % and move
+classification colors are still placeholders — those come alive in Step 4
+once the engine (Step 3) is feeding in evaluations.
 
 ## Run it
 
@@ -18,8 +21,6 @@ Then open the printed local URL (usually http://localhost:5173).
 
 ## What's next
 
-- **Step 2**: wire up `chess.js` + `react-chessboard` so the board renders
-  real positions and steps through a pasted PGN.
 - **Step 3**: run the `stockfish` WASM engine in a Web Worker at depth 20,
   feeding it FENs and reading back evaluations.
 - **Step 4**: the CPL-based move classifier (Best/Blunder/Brilliant/etc.)

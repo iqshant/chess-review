@@ -1,7 +1,10 @@
-// Static placeholder for now — chess.js + react-chessboard land in Step 2,
-// and the eval bar's fill becomes live once the engine is wired up in Step 3.
+import { Chessboard } from "react-chessboard";
 
-function PlayerPlate({ name, rating, accuracy, color }) {
+// The eval bar stays a static placeholder until Step 3 wires up the engine —
+// everything else here (board position, player plates, move navigation) is
+// now driven by real game state via useChessGame.
+
+function PlayerPlate({ name, elo, accuracy, color }) {
   return (
     <div className="flex items-center justify-between px-1">
       <div className="flex items-center gap-2">
@@ -11,7 +14,7 @@ function PlayerPlate({ name, rating, accuracy, color }) {
           }`}
         />
         <span className="font-body text-sm text-ink">{name}</span>
-        <span className="font-mono text-xs text-ink-faint">{rating}</span>
+        {elo && <span className="font-mono text-xs text-ink-faint">{elo}</span>}
       </div>
       <div className="flex items-baseline gap-1.5">
         <span className="font-mono text-sm text-gold-bright tabular-nums">
@@ -30,47 +33,74 @@ function EvalBar() {
   return (
     <div className="hairline flex h-full w-6 flex-col overflow-hidden rounded-sm bg-eval-black">
       <div className="w-full bg-eval-white" style={{ height: "52%" }} />
-      <div className="flex-1 flex items-start justify-center pt-1">
-        <span className="font-mono text-[10px] text-ink-faint rotate-0">
-          +0.2
-        </span>
+      <div className="flex flex-1 items-start justify-center pt-1">
+        <span className="font-mono text-[10px] text-ink-faint">+0.2</span>
       </div>
     </div>
   );
 }
 
-function BoardGrid() {
-  const squares = Array.from({ length: 64 });
+function NavButton({ onClick, disabled, children, label }) {
   return (
-    <div className="grid grid-cols-8 grid-rows-8 aspect-square w-full overflow-hidden rounded-sm">
-      {squares.map((_, i) => {
-        const row = Math.floor(i / 8);
-        const col = i % 8;
-        const isLight = (row + col) % 2 === 0;
-        return (
-          <div
-            key={i}
-            className={isLight ? "bg-[#2A2824]" : "bg-[#1A1815]"}
-          />
-        );
-      })}
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className="hairline flex h-8 w-8 items-center justify-center rounded-sm bg-panel font-mono text-ink-muted transition-colors hover:border-gold-dim hover:text-gold-bright disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-hairline disabled:hover:text-ink-muted"
+    >
+      {children}
+    </button>
+  );
+}
+
+function MoveNav({ onFirst, onPrev, onNext, onLast, canPrev, canNext, moveLabel }) {
+  return (
+    <div className="flex items-center justify-between">
+      <div className="flex gap-1.5">
+        <NavButton onClick={onFirst} disabled={!canPrev} label="First move">«</NavButton>
+        <NavButton onClick={onPrev} disabled={!canPrev} label="Previous move">‹</NavButton>
+        <NavButton onClick={onNext} disabled={!canNext} label="Next move">›</NavButton>
+        <NavButton onClick={onLast} disabled={!canNext} label="Last move">»</NavButton>
+      </div>
+      <span className="font-mono text-xs text-ink-faint">{moveLabel}</span>
     </div>
   );
 }
 
-export default function BoardStage() {
+export default function BoardStage({
+  fen,
+  headers,
+  moveLabel,
+  nav,
+}) {
+  const whiteName = headers?.White || "White";
+  const blackName = headers?.Black || "Black";
+  const whiteElo = headers?.WhiteElo;
+  const blackElo = headers?.BlackElo;
+
   return (
     <div className="flex flex-col gap-3">
-      <PlayerPlate name="Black" rating="—" accuracy="—" color="black" />
+      <PlayerPlate name={blackName} elo={blackElo} accuracy="—" color="black" />
 
       <div className="flex gap-3">
         <EvalBar />
         <div className="hairline shadow-lift flex-1 rounded-md bg-panel p-3">
-          <BoardGrid />
+          <Chessboard
+            position={fen}
+            arePiecesDraggable={false}
+            boardOrientation="white"
+            customBoardStyle={{ borderRadius: "2px" }}
+            customDarkSquareStyle={{ backgroundColor: "#1A1815" }}
+            customLightSquareStyle={{ backgroundColor: "#2A2824" }}
+            customNotationStyle={{ fontFamily: "JetBrains Mono", fontSize: "10px" }}
+            animationDuration={180}
+          />
         </div>
       </div>
 
-      <PlayerPlate name="White" rating="—" accuracy="—" color="white" />
+      <PlayerPlate name={whiteName} elo={whiteElo} accuracy="—" color="white" />
+
+      {nav && <MoveNav {...nav} moveLabel={moveLabel} />}
     </div>
   );
 }
