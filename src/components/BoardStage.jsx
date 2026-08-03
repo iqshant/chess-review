@@ -90,8 +90,8 @@ export default function BoardStage({
             arePiecesDraggable={false}
             boardOrientation="white"
             customBoardStyle={{ borderRadius: "2px" }}
-            customDarkSquareStyle={{ backgroundColor: "#1A1815" }}
-            customLightSquareStyle={{ backgroundColor: "#2A2824" }}
+            customDarkSquareStyle={{ backgroundColor: "#6E5A3E" }}
+            customLightSquareStyle={{ backgroundColor: "#C9BFA8" }}
             customNotationStyle={{ fontFamily: "JetBrains Mono", fontSize: "10px" }}
             animationDuration={180}
           />
