@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import Header from "./components/Header.jsx";
 import BoardStage from "./components/BoardStage.jsx";
 import PGNInputPanel from "./components/PGNInputPanel.jsx";
@@ -23,13 +23,10 @@ export default function App() {
     last,
   } = useChessGame();
 
-  const { status: engineStatus, error: engineError, evaluateFen } = useStockfish();
-  const [evaluation, setEvaluation] = useState(null);
-  const [engineThinking, setEngineThinking] = useState(false);
-  const liveRequestIdRef = useRef(0);
-
-  const gameReview = useGameReview(evaluateFen);
+  const { status: engineStatus, error: engineError, evaluateFen, newGame } = useStockfish();
+  const gameReview = useGameReview(evaluateFen, newGame);
   const reviewedMovesRef = useRef(null);
+  const pendingSearchOptionsRef = useRef({ movetime: 1000 });
 
   // Arrow-key stepping through the game, same as chess.com's review view.
   useEffect(() => {
@@ -44,45 +41,37 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKey);
   }, [hasGame, prev, next, first, last]);
 
-  // Live-evaluate whichever position is currently on the board (fast,
-  // MultiPV=1). A request id guards against a slower, stale search
-  // overwriting a newer click.
-  useEffect(() => {
-    if (engineStatus !== "ready") return;
-
-    const requestId = ++liveRequestIdRef.current;
-    setEngineThinking(true);
-
-    evaluateFen(currentFen, 20, 1)
-      .then((result) => {
-        if (liveRequestIdRef.current === requestId) {
-          setEvaluation(result.lines[0]);
-          setEngineThinking(false);
-        }
-      })
-      .catch((err) => {
-        console.error("Evaluation failed:", err);
-        if (liveRequestIdRef.current === requestId) setEngineThinking(false);
-      });
-  }, [currentFen, engineStatus, evaluateFen]);
-
-  // Kick off the full game review (every position, MultiPV=2, depth 20)
-  // once a game is loaded and the engine is ready. Guarded so the same
-  // move list doesn't get reviewed twice (e.g. React StrictMode's double
-  // effect run in dev).
+  // Kick off the full game review (every position, MultiPV=2) once a game
+  // is loaded and the engine is ready. Guarded so the same move list
+  // doesn't get reviewed twice (e.g. React StrictMode's double effect run
+  // in dev).
   useEffect(() => {
     if (engineStatus !== "ready" || !hasGame) return;
     if (reviewedMovesRef.current === moves) return;
     reviewedMovesRef.current = moves;
-    gameReview.start(moves, 20);
+    gameReview.start(moves, pendingSearchOptionsRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moves, engineStatus, hasGame]);
 
-  const handleAnalyze = (pgnText) => {
+  const handleAnalyze = (pgnText, searchOptions) => {
+    pendingSearchOptionsRef.current = searchOptions;
     gameReview.reset();
     reviewedMovesRef.current = null;
     loadPgn(pgnText);
   };
+
+  // The eval bar is derived straight from the review's own numbers instead
+  // of firing a fresh engine search on every click — it's instant, and (this
+  // was the "different readings" bug) it's guaranteed to match what the
+  // sidebar classifications are based on rather than a second, separately
+  // configured search landing on a slightly different score for the same
+  // position.
+  const evaluation = useMemo(() => {
+    const results = gameReview.review?.moveResults;
+    if (!results) return null;
+    if (currentIndex === -1) return results[0]?.evalBefore ?? null;
+    return results[currentIndex]?.evalAfter ?? null;
+  }, [gameReview.review, currentIndex]);
 
   const moveLabel = hasGame
     ? currentIndex === -1
@@ -103,7 +92,7 @@ export default function App() {
             headers={headers}
             moveLabel={moveLabel}
             evaluation={evaluation}
-            engineThinking={engineThinking}
+            engineThinking={gameReview.reviewing}
             accuracy={gameReview.review?.accuracy}
             nav={{
               onFirst: first,

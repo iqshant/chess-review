@@ -14,11 +14,19 @@ const SAMPLE_PGN = `[Event "Sample Game"]
 35. Qb2+ Kd1 36. Bf1 Rd2 37. Rd7 Rxd7 38. Bxc4 bxc4 39. Qxh8 Rd3
 40. Qa8 c3 41. Qa4+ Ke1 42. f4 f5 43. Kc1 Rd2 44. Qa7 1-0`;
 
+const SPEED_OPTIONS = [
+  { key: "lightning", label: "Lightning", options: { movetime: 500 }, estimate: "~20s for 40 moves" },
+  { key: "balanced", label: "Balanced", options: { movetime: 1000 }, estimate: "~40s for 40 moves" },
+  { key: "deep", label: "Deep", options: { depth: 20 }, estimate: "slow — matches depth 20 exactly" },
+];
+
 export default function PGNInputPanel({ onAnalyze }) {
   const [pgn, setPgn] = useState("");
+  const [speedKey, setSpeedKey] = useState("balanced");
 
   const handleAnalyze = () => {
-    onAnalyze(pgn);
+    const selected = SPEED_OPTIONS.find((s) => s.key === speedKey);
+    onAnalyze(pgn, selected.options);
   };
 
   return (
@@ -38,6 +46,32 @@ export default function PGNInputPanel({ onAnalyze }) {
         rows={5}
         className="w-full resize-none rounded-sm border border-hairline bg-void px-3 py-2 font-mono text-sm text-ink placeholder:text-ink-faint focus:border-gold-dim outline-none"
       />
+
+      <div className="mt-3 flex items-center justify-between">
+        <span className="font-mono text-[10px] uppercase tracking-wide text-ink-faint">
+          Analysis speed
+        </span>
+        <div className="flex gap-1">
+          {SPEED_OPTIONS.map((opt) => (
+            <button
+              key={opt.key}
+              onClick={() => setSpeedKey(opt.key)}
+              title={opt.estimate}
+              className={`rounded-sm px-2 py-1 font-mono text-[11px] transition-colors ${
+                speedKey === opt.key
+                  ? "bg-gold/15 text-gold-bright"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="mt-1 text-right font-mono text-[10px] text-ink-faint">
+        {SPEED_OPTIONS.find((s) => s.key === speedKey).estimate}
+      </p>
+
       <div className="mt-3 flex items-center justify-between gap-2">
         <button
           onClick={() => setPgn(SAMPLE_PGN)}

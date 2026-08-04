@@ -157,13 +157,15 @@ const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
  * MultiPV=2), then classifies every move and rolls up per-player accuracy.
  * `evaluateFen` is expected to be useStockfish's evaluateFen(fen, depth, multiPv).
  */
-export async function runGameReview({ moves, evaluateFen, depth = 20, onProgress, isCancelled }) {
+export async function runGameReview({ moves, evaluateFen, newGame, searchOptions, onProgress, isCancelled }) {
+  await newGame?.();
+
   const fens = [START_FEN, ...moves.map((m) => m.fenAfter)];
   const evals = [];
 
   for (let i = 0; i < fens.length; i++) {
     if (isCancelled?.()) return null;
-    const result = await evaluateFen(fens[i], depth, 2);
+    const result = await evaluateFen(fens[i], { ...searchOptions, multiPv: 2 });
     evals.push(result);
     onProgress?.({ done: i + 1, total: fens.length });
   }

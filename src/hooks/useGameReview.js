@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { runGameReview } from "../engine/reviewEngine.js";
 
-export function useGameReview(evaluateFen) {
+export function useGameReview(evaluateFen, newGame) {
   const [reviewing, setReviewing] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [review, setReview] = useState(null);
@@ -10,7 +10,7 @@ export function useGameReview(evaluateFen) {
   const runIdRef = useRef(0);
 
   const start = useCallback(
-    async (moves, depth = 20) => {
+    async (moves, searchOptions = { movetime: 1000 }) => {
       if (!moves?.length) return;
 
       const runId = ++runIdRef.current;
@@ -24,7 +24,8 @@ export function useGameReview(evaluateFen) {
         const result = await runGameReview({
           moves,
           evaluateFen,
-          depth,
+          newGame,
+          searchOptions,
           onProgress: setProgress,
           isCancelled: () => cancelRef.current || runIdRef.current !== runId,
         });
@@ -40,7 +41,7 @@ export function useGameReview(evaluateFen) {
         if (runIdRef.current === runId) setReviewing(false);
       }
     },
-    [evaluateFen]
+    [evaluateFen, newGame]
   );
 
   const cancel = useCallback(() => {
