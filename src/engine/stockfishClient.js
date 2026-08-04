@@ -28,14 +28,15 @@ async function resolveEngineEntry() {
 /**
  * Parses one line of Stockfish's UCI output that looks like:
  *   "info depth 20 seldepth 28 multipv 1 score cp 34 nodes 1834021 ... pv e2e4 e7e5"
- *   "info depth 18 ... score mate 3 ... pv ..."
- * Returns { depth, type: 'cp'|'mate', value, bestMove } or null if the line
- * doesn't carry a score.
+ *   "info depth 18 ... multipv 2 ... score mate 3 ... pv ..."
+ * Returns { depth, multipv, type: 'cp'|'mate', value, bestMove } or null if
+ * the line doesn't carry a score.
  */
 function parseInfoLine(line) {
   if (!line.startsWith("info") || !line.includes(" score ")) return null;
 
   const depthMatch = line.match(/\bdepth (\d+)/);
+  const multipvMatch = line.match(/\bmultipv (\d+)/);
   const cpMatch = line.match(/\bscore cp (-?\d+)/);
   const mateMatch = line.match(/\bscore mate (-?\d+)/);
   const pvMatch = line.match(/\bpv (\S+)/);
@@ -44,6 +45,7 @@ function parseInfoLine(line) {
 
   return {
     depth: Number(depthMatch[1]),
+    multipv: multipvMatch ? Number(multipvMatch[1]) : 1,
     type: mateMatch ? "mate" : "cp",
     value: Number(mateMatch ? mateMatch[1] : cpMatch[1]),
     bestMove: pvMatch ? pvMatch[1] : null,
@@ -56,6 +58,7 @@ export class StockfishClient {
     this.ready = false;
     this.queue = Promise.resolve();
     this.readyPromise = null;
+    this.currentMultiPv = 1;
   }
 
   async init() {
@@ -89,23 +92,32 @@ export class StockfishClient {
   }
 
   /**
-   * Evaluates a single FEN at the given depth. Calls are queued — Stockfish
-   * can only run one search at a time — so it's safe to fire these off in a
-   * loop (Step 4 will do exactly that, once per move in the game).
+   * Evaluates a single FEN at the given depth. Pass multiPv: 2 to also get
+   * the second-best line — the review pass (Step 4) needs that gap between
+   * best and second-best to spot "Great" (only-move) situations. Calls are
+   * queued — Stockfish can only run one search at a time.
+   *
+   * Resolves { bestMove, lines } where lines is sorted by multipv rank
+   * (lines[0] is always the best line).
    */
-  evaluate(fen, depth = 20, { onProgress } = {}) {
+  evaluate(fen, depth = 20, { multiPv = 1, onProgress } = {}) {
     const run = async () => {
       await this.init();
 
+      if (this.currentMultiPv !== multiPv) {
+        this.worker.postMessage(`setoption name MultiPV value ${multiPv}`);
+        this.currentMultiPv = multiPv;
+      }
+
       return new Promise((resolve, reject) => {
-        let latest = null;
+        const linesByRank = {};
 
         const onMessage = (e) => {
           const line = typeof e.data === "string" ? e.data : "";
 
           const info = parseInfoLine(line);
           if (info) {
-            latest = info;
+            linesByRank[info.multipv] = info;
             onProgress?.(info);
             return;
           }
@@ -113,12 +125,16 @@ export class StockfishClient {
           if (line.startsWith("bestmove")) {
             this.worker.removeEventListener("message", onMessage);
             const bestMove = line.split(" ")[1];
-            if (!latest) {
-              // No `info` line ever arrived (can happen in forced/very
-              // short lines) — fall back to a neutral 0cp read.
-              resolve({ depth, type: "cp", value: 0, bestMove });
+            const sorted = Object.keys(linesByRank)
+              .sort((a, b) => Number(a) - Number(b))
+              .map((k) => linesByRank[k]);
+
+            if (sorted.length === 0) {
+              // No `info` line ever arrived (can happen on forced/instant
+              // positions) — fall back to a neutral 0cp read.
+              resolve({ bestMove, lines: [{ depth, multipv: 1, type: "cp", value: 0, bestMove }] });
             } else {
-              resolve({ ...latest, bestMove: bestMove ?? latest.bestMove });
+              resolve({ bestMove: bestMove ?? sorted[0].bestMove, lines: sorted });
             }
           }
         };
@@ -155,9 +171,9 @@ export function centipawnsToWhiteWinPercent(cp) {
   return pct;
 }
 
-/** Normalizes an engine result (which is relative to the side to move) to White's perspective. */
-export function toWhitePerspective(evaluation, fen) {
+/** Normalizes an engine result (relative to the side to move) to White's perspective. */
+export function toWhitePerspective(result, fen) {
   const sideToMove = fen.split(" ")[1]; // 'w' or 'b'
-  if (sideToMove === "w") return evaluation;
-  return { ...evaluation, value: -evaluation.value };
+  if (sideToMove === "w") return result;
+  return { ...result, lines: result.lines.map((l) => ({ ...l, value: -l.value })) };
 }

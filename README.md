@@ -30,14 +30,6 @@ box).
 Because you're adding a new dependency, run `npm install` again after
 pulling this step (it re-triggers the postinstall copy step too).
 
-## Run it
-
-```bash
-npm install
-npm run dev
-```
-
-Then open the printed local URL (usually http://localhost:5173).
 
 ## What's next
 

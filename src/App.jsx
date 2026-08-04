@@ -5,6 +5,7 @@ import PGNInputPanel from "./components/PGNInputPanel.jsx";
 import ReviewTimeline from "./components/ReviewTimeline.jsx";
 import { useChessGame } from "./hooks/useChessGame.js";
 import { useStockfish } from "./hooks/useStockfish.js";
+import { useGameReview } from "./hooks/useGameReview.js";
 
 export default function App() {
   const {
@@ -25,7 +26,10 @@ export default function App() {
   const { status: engineStatus, error: engineError, evaluateFen } = useStockfish();
   const [evaluation, setEvaluation] = useState(null);
   const [engineThinking, setEngineThinking] = useState(false);
-  const requestIdRef = useRef(0);
+  const liveRequestIdRef = useRef(0);
+
+  const gameReview = useGameReview(evaluateFen);
+  const reviewedMovesRef = useRef(null);
 
   // Arrow-key stepping through the game, same as chess.com's review view.
   useEffect(() => {
@@ -40,32 +44,53 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKey);
   }, [hasGame, prev, next, first, last]);
 
-  // Live-evaluate whichever position is currently on the board. A request
-  // id guards against a slower, stale search overwriting a newer click.
+  // Live-evaluate whichever position is currently on the board (fast,
+  // MultiPV=1). A request id guards against a slower, stale search
+  // overwriting a newer click.
   useEffect(() => {
     if (engineStatus !== "ready") return;
 
-    const requestId = ++requestIdRef.current;
+    const requestId = ++liveRequestIdRef.current;
     setEngineThinking(true);
 
-    evaluateFen(currentFen, 20)
+    evaluateFen(currentFen, 20, 1)
       .then((result) => {
-        if (requestIdRef.current === requestId) {
-          setEvaluation(result);
+        if (liveRequestIdRef.current === requestId) {
+          setEvaluation(result.lines[0]);
           setEngineThinking(false);
         }
       })
       .catch((err) => {
         console.error("Evaluation failed:", err);
-        if (requestIdRef.current === requestId) setEngineThinking(false);
+        if (liveRequestIdRef.current === requestId) setEngineThinking(false);
       });
   }, [currentFen, engineStatus, evaluateFen]);
+
+  // Kick off the full game review (every position, MultiPV=2, depth 20)
+  // once a game is loaded and the engine is ready. Guarded so the same
+  // move list doesn't get reviewed twice (e.g. React StrictMode's double
+  // effect run in dev).
+  useEffect(() => {
+    if (engineStatus !== "ready" || !hasGame) return;
+    if (reviewedMovesRef.current === moves) return;
+    reviewedMovesRef.current = moves;
+    gameReview.start(moves, 20);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moves, engineStatus, hasGame]);
+
+  const handleAnalyze = (pgnText) => {
+    gameReview.reset();
+    reviewedMovesRef.current = null;
+    loadPgn(pgnText);
+  };
 
   const moveLabel = hasGame
     ? currentIndex === -1
       ? "Start"
       : `Move ${currentIndex + 1} / ${moves.length}`
     : "";
+
+  const displayMoves = gameReview.review?.moveResults ?? moves;
 
   return (
     <div className="flex min-h-screen flex-col bg-void">
@@ -79,6 +104,7 @@ export default function App() {
             moveLabel={moveLabel}
             evaluation={evaluation}
             engineThinking={engineThinking}
+            accuracy={gameReview.review?.accuracy}
             nav={{
               onFirst: first,
               onPrev: prev,
@@ -88,7 +114,7 @@ export default function App() {
               canNext: hasGame && currentIndex < moves.length - 1,
             }}
           />
-          <PGNInputPanel onAnalyze={loadPgn} />
+          <PGNInputPanel onAnalyze={handleAnalyze} />
           {engineStatus === "error" && (
             <p className="hairline rounded-md bg-panel px-3 py-2 font-mono text-xs text-move-blunder">
               {engineError}
@@ -98,10 +124,13 @@ export default function App() {
 
         <div className="flex w-full flex-1 lg:min-h-0">
           <ReviewTimeline
-            moves={moves}
+            moves={displayMoves}
             currentIndex={currentIndex}
             onSelect={goTo}
-            error={error}
+            error={error || gameReview.reviewError}
+            accuracy={gameReview.review?.accuracy}
+            reviewing={gameReview.reviewing}
+            progress={gameReview.progress}
           />
         </div>
       </main>

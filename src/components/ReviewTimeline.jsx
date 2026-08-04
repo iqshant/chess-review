@@ -1,22 +1,29 @@
 const CLASSIFICATIONS = [
-  { label: "Brilliant", color: "bg-move-brilliant" },
-  { label: "Great", color: "bg-move-great" },
-  { label: "Best", color: "bg-move-best" },
-  { label: "Excellent", color: "bg-move-excellent" },
-  { label: "Good", color: "bg-move-good" },
-  { label: "Inaccuracy", color: "bg-move-inaccuracy" },
-  { label: "Mistake", color: "bg-move-mistake" },
-  { label: "Miss", color: "bg-move-miss" },
-  { label: "Blunder", color: "bg-move-blunder" },
+  { key: "brilliant", label: "Brilliant", dot: "bg-move-brilliant" },
+  { key: "great", label: "Great", dot: "bg-move-great" },
+  { key: "best", label: "Best", dot: "bg-move-best" },
+  { key: "excellent", label: "Excellent", dot: "bg-move-excellent" },
+  { key: "good", label: "Good", dot: "bg-move-good" },
+  { key: "inaccuracy", label: "Inaccuracy", dot: "bg-move-inaccuracy" },
+  { key: "mistake", label: "Mistake", dot: "bg-move-mistake" },
+  { key: "miss", label: "Miss", dot: "bg-move-miss" },
+  { key: "blunder", label: "Blunder", dot: "bg-move-blunder" },
 ];
 
-function AccuracyCard({ name, color }) {
+// Tailwind's JIT scanner needs literal class strings in the source to
+// generate the CSS for them — `bg-move-${classification}` would be invisible
+// to it, so this maps classification -> a full literal class name instead.
+const CLASSIFICATION_DOT_CLASS = Object.fromEntries(CLASSIFICATIONS.map((c) => [c.key, c.dot]));
+
+function AccuracyCard({ name, color, value }) {
   return (
     <div className="hairline flex flex-1 flex-col items-center gap-1 rounded-md bg-panel py-3">
       <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-ink-faint">
         {name}
       </span>
-      <span className="font-display text-2xl text-gold-bright">—%</span>
+      <span className="font-display text-2xl text-gold-bright">
+        {value != null ? `${value.toFixed(1)}%` : "—%"}
+      </span>
       <span
         className={`h-1.5 w-6 rounded-full border border-hairline ${
           color === "white" ? "bg-eval-white" : "bg-eval-black"
@@ -26,8 +33,8 @@ function AccuracyCard({ name, color }) {
   );
 }
 
-// Groups the flat verbose move list into { number, white, black } pairs so
-// the sidebar reads like a scoresheet: "12. Nf3   Nc6"
+// Groups the flat move list into { number, white, black } pairs so the
+// sidebar reads like a scoresheet: "12. Nf3   Nc6"
 function pairMoves(moves) {
   const pairs = [];
   for (let i = 0; i < moves.length; i += 2) {
@@ -42,22 +49,55 @@ function pairMoves(moves) {
 
 function MoveChip({ entry, isActive, onSelect }) {
   if (!entry) return <span className="flex-1" />;
+  const { move } = entry;
   return (
     <button
       onClick={() => onSelect(entry.index)}
-      className={`flex-1 rounded-sm px-2 py-1 text-left font-mono text-sm transition-colors ${
-        isActive
-          ? "bg-gold/15 text-gold-bright"
-          : "text-ink hover:bg-panel2"
+      className={`flex flex-1 items-center gap-1.5 rounded-sm px-2 py-1 text-left font-mono text-sm transition-colors ${
+        isActive ? "bg-gold/15 text-gold-bright" : "text-ink hover:bg-panel2"
       }`}
     >
-      {entry.move.san}
-      {entry.move.isMate ? "#" : entry.move.isCheck ? "+" : ""}
+      {move.classification && (
+        <span
+          className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${
+            CLASSIFICATION_DOT_CLASS[move.classification] ?? "bg-ink-faint"
+          }`}
+        />
+      )}
+      <span>
+        {move.san}
+        {move.isMate ? "#" : move.isCheck ? "+" : ""}
+      </span>
     </button>
   );
 }
 
-export default function ReviewTimeline({ moves, currentIndex, onSelect, error }) {
+function ReviewProgress({ progress }) {
+  const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  return (
+    <div className="px-2 py-6">
+      <p className="mb-2 text-center font-mono text-xs text-ink-muted">
+        Analyzing position {progress.done} / {progress.total}
+      </p>
+      <div className="h-1 w-full overflow-hidden rounded-full bg-panel2">
+        <div
+          className="h-full rounded-full bg-gold transition-all duration-300"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default function ReviewTimeline({
+  moves,
+  currentIndex,
+  onSelect,
+  error,
+  accuracy,
+  reviewing,
+  progress,
+}) {
   const pairs = pairMoves(moves);
   const hasGame = moves.length > 0;
 
@@ -66,8 +106,8 @@ export default function ReviewTimeline({ moves, currentIndex, onSelect, error })
       <div className="border-b border-hairline p-4">
         <h2 className="font-display text-lg text-ink mb-3">Review</h2>
         <div className="flex gap-2">
-          <AccuracyCard name="White" color="white" />
-          <AccuracyCard name="Black" color="black" />
+          <AccuracyCard name="White" color="white" value={accuracy?.white} />
+          <AccuracyCard name="Black" color="black" value={accuracy?.black} />
         </div>
       </div>
 
@@ -81,6 +121,8 @@ export default function ReviewTimeline({ moves, currentIndex, onSelect, error })
             Paste a PGN and analyze to see the move-by-move breakdown here.
           </p>
         )}
+
+        {hasGame && reviewing && <ReviewProgress progress={progress} />}
 
         {pairs.map((pair) => (
           <div key={pair.number} className="flex items-center gap-1.5">
@@ -104,10 +146,10 @@ export default function ReviewTimeline({ moves, currentIndex, onSelect, error })
       <div className="flex flex-wrap gap-x-3 gap-y-1.5 border-t border-hairline p-3">
         {CLASSIFICATIONS.map((c) => (
           <span
-            key={c.label}
+            key={c.key}
             className="flex items-center gap-1.5 font-mono text-[10px] text-ink-faint"
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${c.color}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${c.dot}`} />
             {c.label}
           </span>
         ))}

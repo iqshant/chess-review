@@ -24,9 +24,9 @@ export function useStockfish() {
     return () => client.terminate();
   }, []);
 
-  const evaluateFen = useCallback(async (fen, depth = 20) => {
+  const evaluateFen = useCallback(async (fen, depth = 20, multiPv = 1) => {
     if (!clientRef.current) return null;
-    const raw = await clientRef.current.evaluate(fen, depth);
+    const raw = await clientRef.current.evaluate(fen, depth, { multiPv });
     return toWhitePerspective(raw, fen);
   }, []);
 

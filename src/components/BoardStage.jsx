@@ -109,15 +109,18 @@ export default function BoardStage({
   nav,
   evaluation,
   engineThinking,
+  accuracy,
 }) {
   const whiteName = headers?.White || "White";
   const blackName = headers?.Black || "Black";
   const whiteElo = headers?.WhiteElo;
   const blackElo = headers?.BlackElo;
+  const whiteAcc = accuracy?.white != null ? `${accuracy.white.toFixed(1)}%` : "—";
+  const blackAcc = accuracy?.black != null ? `${accuracy.black.toFixed(1)}%` : "—";
 
   return (
     <div className="flex flex-col gap-3">
-      <PlayerPlate name={blackName} elo={blackElo} accuracy="—" color="black" />
+      <PlayerPlate name={blackName} elo={blackElo} accuracy={blackAcc} color="black" />
 
       <div className="flex gap-3">
         <EvalBar evaluation={evaluation} thinking={engineThinking} />
@@ -135,7 +138,7 @@ export default function BoardStage({
         </div>
       </div>
 
-      <PlayerPlate name={whiteName} elo={whiteElo} accuracy="—" color="white" />
+      <PlayerPlate name={whiteName} elo={whiteElo} accuracy={whiteAcc} color="white" />
 
       {nav && <MoveNav {...nav} moveLabel={moveLabel} />}
     </div>
