@@ -1,6 +1,16 @@
 // Thin UCI wrapper around the Stockfish Worker. Everything here runs off
 // the main thread — the Worker does the actual searching, this just sends
 // commands and parses the text protocol Stockfish speaks back.
+//
+// Two big performance choices live here:
+//  - Searches are TIME-bounded ("go movetime N"), not depth-bounded, by
+//    default. Fixed-depth search has wildly variable real-world cost —
+//    quiet positions reach depth 20 fast, sharp tactical ones can take far
+//    longer — which is exactly why a full-game review at a strict depth
+//    could crawl. Movetime gives a predictable total: N positions * T ms.
+//  - Every result is cached by (fen, multiPv, search params), so the same
+//    position always returns the exact same object — no re-searching, and
+//    no chance of two different numbers for one position in one session.
 
 let cachedEntryPromise = null;
 
@@ -27,8 +37,8 @@ async function resolveEngineEntry() {
 
 /**
  * Parses one line of Stockfish's UCI output that looks like:
- *   "info depth 20 seldepth 28 multipv 1 score cp 34 nodes 1834021 ... pv e2e4 e7e5"
- *   "info depth 18 ... multipv 2 ... score mate 3 ... pv ..."
+ *   "info depth 14 seldepth 22 multipv 1 score cp 34 nodes 812021 ... pv e2e4 e7e5"
+ *   "info depth 12 ... multipv 2 ... score mate 3 ... pv ..."
  * Returns { depth, multipv, type: 'cp'|'mate', value, bestMove } or null if
  * the line doesn't carry a score.
  */
@@ -52,6 +62,11 @@ function parseInfoLine(line) {
   };
 }
 
+function cacheKeyFor(fen, { depth, movetime, multiPv }) {
+  const searchPart = movetime ? `mt${movetime}` : `d${depth}`;
+  return `${fen}::mpv${multiPv}::${searchPart}`;
+}
+
 export class StockfishClient {
   constructor() {
     this.worker = null;
@@ -59,6 +74,7 @@ export class StockfishClient {
     this.queue = Promise.resolve();
     this.readyPromise = null;
     this.currentMultiPv = 1;
+    this.cache = new Map();
   }
 
   async init() {
@@ -69,18 +85,27 @@ export class StockfishClient {
       this.worker = new Worker(entryUrl);
 
       await new Promise((resolve, reject) => {
+        const timeoutHandle = setTimeout(() => {
+          this.worker.removeEventListener("message", onMessage);
+          reject(new Error("Engine didn't respond to the UCI handshake within 15s."));
+        }, 15000);
+
         const onMessage = (e) => {
           const line = typeof e.data === "string" ? e.data : "";
           if (line === "uciok") {
             this.worker.postMessage("isready");
           }
           if (line === "readyok") {
+            clearTimeout(timeoutHandle);
             this.worker.removeEventListener("message", onMessage);
             resolve();
           }
         };
         this.worker.addEventListener("message", onMessage);
-        this.worker.addEventListener("error", (err) => reject(err));
+        this.worker.addEventListener("error", (err) => {
+          clearTimeout(timeoutHandle);
+          reject(err);
+        });
         this.worker.postMessage("uci");
       });
 
@@ -92,15 +117,23 @@ export class StockfishClient {
   }
 
   /**
-   * Evaluates a single FEN at the given depth. Pass multiPv: 2 to also get
-   * the second-best line — the review pass (Step 4) needs that gap between
-   * best and second-best to spot "Great" (only-move) situations. Calls are
-   * queued — Stockfish can only run one search at a time.
+   * Evaluates a single FEN. Pass either `depth` (fixed-depth search) or
+   * `movetime` (milliseconds — search stops at the time limit regardless of
+   * depth reached); movetime is what the review pass uses by default for
+   * predictable total time. Pass multiPv: 2 to also get the second-best
+   * line, needed to spot "Great" (only-move) situations.
    *
    * Resolves { bestMove, lines } where lines is sorted by multipv rank
-   * (lines[0] is always the best line).
+   * (lines[0] is always the best line). Results are cached by
+   * (fen, multiPv, search params) — repeat calls for the same position and
+   * settings resolve instantly with the exact same object.
    */
-  evaluate(fen, depth = 20, { multiPv = 1, onProgress } = {}) {
+  evaluate(fen, { depth, movetime, multiPv = 1, onProgress } = {}) {
+    const cacheKey = cacheKeyFor(fen, { depth, movetime, multiPv });
+    if (this.cache.has(cacheKey)) {
+      return Promise.resolve(this.cache.get(cacheKey));
+    }
+
     const run = async () => {
       await this.init();
 
@@ -111,6 +144,19 @@ export class StockfishClient {
 
       return new Promise((resolve, reject) => {
         const linesByRank = {};
+        let settled = false;
+
+        // A search should never take dramatically longer than its own time
+        // budget. If it does (missing NNUE data, a worker hiccup, whatever),
+        // this fires instead of hanging the whole review forever.
+        const timeoutMs = movetime ? movetime + 5000 : 25000;
+        const timeoutHandle = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          this.worker.removeEventListener("message", onMessage);
+          this.worker.postMessage("stop");
+          reject(new Error(`Search timed out after ${timeoutMs}ms for this position.`));
+        }, timeoutMs);
 
         const onMessage = (e) => {
           const line = typeof e.data === "string" ? e.data : "";
@@ -123,32 +169,57 @@ export class StockfishClient {
           }
 
           if (line.startsWith("bestmove")) {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeoutHandle);
             this.worker.removeEventListener("message", onMessage);
             const bestMove = line.split(" ")[1];
             const sorted = Object.keys(linesByRank)
               .sort((a, b) => Number(a) - Number(b))
               .map((k) => linesByRank[k]);
 
-            if (sorted.length === 0) {
-              // No `info` line ever arrived (can happen on forced/instant
-              // positions) — fall back to a neutral 0cp read.
-              resolve({ bestMove, lines: [{ depth, multipv: 1, type: "cp", value: 0, bestMove }] });
-            } else {
-              resolve({ bestMove: bestMove ?? sorted[0].bestMove, lines: sorted });
-            }
+            const result =
+              sorted.length === 0
+                ? // No `info` line ever arrived (can happen on forced/instant
+                  // positions) — fall back to a neutral 0cp read.
+                  { bestMove, lines: [{ depth: depth ?? 0, multipv: 1, type: "cp", value: 0, bestMove }] }
+                : { bestMove: bestMove ?? sorted[0].bestMove, lines: sorted };
+
+            this.cache.set(cacheKey, result);
+            resolve(result);
           }
         };
 
         this.worker.addEventListener("message", onMessage);
-        this.worker.addEventListener("error", (err) => reject(err), { once: true });
+        this.worker.addEventListener(
+          "error",
+          (err) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeoutHandle);
+            reject(err);
+          },
+          { once: true }
+        );
         this.worker.postMessage(`position fen ${fen}`);
-        this.worker.postMessage(`go depth ${depth}`);
+        this.worker.postMessage(movetime ? `go movetime ${movetime}` : `go depth ${depth}`);
       });
     };
 
     // Chain onto the queue so searches never overlap.
     const result = this.queue.then(run);
     this.queue = result.catch(() => {}); // don't let one failure jam the queue
+    return result;
+  }
+
+  /** Clears Stockfish's hash table / search history. Call before a fresh review pass. */
+  newGame() {
+    const run = async () => {
+      await this.init();
+      this.worker.postMessage("ucinewgame");
+    };
+    const result = this.queue.then(run);
+    this.queue = result.catch(() => {});
     return result;
   }
 
@@ -161,6 +232,7 @@ export class StockfishClient {
     this.worker = null;
     this.ready = false;
     this.readyPromise = null;
+    this.cache.clear();
   }
 }
 

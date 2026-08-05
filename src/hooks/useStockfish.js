@@ -24,11 +24,16 @@ export function useStockfish() {
     return () => client.terminate();
   }, []);
 
-  const evaluateFen = useCallback(async (fen, depth = 20, multiPv = 1) => {
+  const evaluateFen = useCallback(async (fen, options = {}) => {
     if (!clientRef.current) return null;
-    const raw = await clientRef.current.evaluate(fen, depth, { multiPv });
+    const raw = await clientRef.current.evaluate(fen, options);
     return toWhitePerspective(raw, fen);
   }, []);
 
-  return { status, error, evaluateFen };
+  const newGame = useCallback(async () => {
+    if (!clientRef.current) return;
+    await clientRef.current.newGame();
+  }, []);
+
+  return { status, error, evaluateFen, newGame };
 }

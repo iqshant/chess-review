@@ -162,10 +162,25 @@ export async function runGameReview({ moves, evaluateFen, newGame, searchOptions
 
   const fens = [START_FEN, ...moves.map((m) => m.fenAfter)];
   const evals = [];
+  let fallbackCount = 0;
 
   for (let i = 0; i < fens.length; i++) {
     if (isCancelled?.()) return null;
-    const result = await evaluateFen(fens[i], { ...searchOptions, multiPv: 2 });
+
+    let result;
+    try {
+      result = await evaluateFen(fens[i], { ...searchOptions, multiPv: 2 });
+      if (!result) throw new Error("No result from engine");
+    } catch (err) {
+      // Don't let one bad position (timeout, worker hiccup) kill the whole
+      // review — log it, use a neutral placeholder, and keep going. The
+      // move built from this eval just won't be very meaningful, but the
+      // rest of the game still gets a real review.
+      console.warn(`Position ${i} failed to evaluate, using a neutral fallback:`, err);
+      fallbackCount++;
+      result = { bestMove: null, lines: [{ depth: 0, multipv: 1, type: "cp", value: 0, bestMove: null }] };
+    }
+
     evals.push(result);
     onProgress?.({ done: i + 1, total: fens.length });
   }
@@ -182,5 +197,5 @@ export async function runGameReview({ moves, evaluateFen, newGame, searchOptions
     })
   );
 
-  return { moveResults, accuracy: computeAccuracy(moveResults) };
+  return { moveResults, accuracy: computeAccuracy(moveResults), fallbackCount };
 }

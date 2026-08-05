@@ -120,6 +120,7 @@ export default function App() {
             accuracy={gameReview.review?.accuracy}
             reviewing={gameReview.reviewing}
             progress={gameReview.progress}
+            fallbackCount={gameReview.review?.fallbackCount}
           />
         </div>
       </main>

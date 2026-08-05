@@ -97,6 +97,7 @@ export default function ReviewTimeline({
   accuracy,
   reviewing,
   progress,
+  fallbackCount,
 }) {
   const pairs = pairMoves(moves);
   const hasGame = moves.length > 0;
@@ -119,6 +120,13 @@ export default function ReviewTimeline({
         {!hasGame && !error && (
           <p className="px-2 py-6 text-center font-body text-sm text-ink-faint">
             Paste a PGN and analyze to see the move-by-move breakdown here.
+          </p>
+        )}
+
+        {!!fallbackCount && (
+          <p className="px-2 py-2 font-mono text-[10px] text-gold-dim">
+            {fallbackCount} position{fallbackCount > 1 ? "s" : ""} timed out and used a
+            neutral fallback score — those specific move classifications may be off.
           </p>
         )}
 
