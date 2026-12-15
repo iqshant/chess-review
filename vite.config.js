@@ -1,10 +1,14 @@
+
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
+  // Required for GitHub Pages project deployment
+  base: "/chess-review/",
+
   plugins: [react()],
-  // Stockfish's WASM build needs these headers for cross-origin isolation
-  // (enables SharedArrayBuffer, used by the multi-threaded engine build).
+
+  // Stockfish WASM cross-origin isolation headers
   server: {
     headers: {
       "Cross-Origin-Opener-Policy": "same-origin",
