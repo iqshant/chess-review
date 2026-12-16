@@ -64,10 +64,32 @@ function rank(name) {
 }
 
 jsEntries.sort((a, b) => rank(a) - rank(b));
+const selectedEntry = jsEntries[0];
+
+if (!selectedEntry) {
+  throw new Error("No Stockfish JS engine found.");
+}
+const selectedBase = selectedEntry.replace(/\.js$/i, "");
+const matchingWasm = files.find(
+  (f) => f === `${selectedBase}.wasm`
+);
+if (!matchingWasm) {
+  throw new Error(`Missing WASM for ${selectedEntry}`);
+}
+copyFileSync(
+  path.join(sourceDir, matchingWasm),
+  path.join(destDir, "stockfish.wasm")
+);
 
 writeFileSync(
   path.join(destDir, "manifest.json"),
-  JSON.stringify({ sourceDir, files, jsEntries }, null, 2)
+  JSON.stringify({
+  sourceDir,
+  selectedEntry,
+  wasmEntry: matchingWasm,
+  files: [...files, "stockfish.wasm"],
+  jsEntries
+}, null, 2)
 );
 
 console.log(
