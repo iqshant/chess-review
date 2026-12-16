@@ -15,24 +15,29 @@
 let cachedEntryPromise = null;
 
 async function resolveEngineEntry() {
-  if (cachedEntryPromise) return cachedEntryPromise;
+const assetBase = import.meta.env.BASE_URL;
 
-  cachedEntryPromise = fetch("/stockfish/manifest.json")
-    .then((res) => {
-      if (!res.ok) throw new Error("manifest missing");
-      return res.json();
-    })
-    .then((manifest) => {
-      const entry = manifest.jsEntries?.[0];
-      if (!entry) {
-        throw new Error(
-          "No usable Stockfish entry file found in public/stockfish/. Check manifest.json and, if needed, hardcode the filename in stockfishClient.js."
-        );
-      }
-      return `/stockfish/${entry}`;
-    });
+cachedEntryPromise = fetch(
+  `${assetBase}stockfish/manifest.json`
+)
+  .then((res) => {
+    if (!res.ok) {
+      throw new Error(
+        `Stockfish manifest failed: HTTP ${res.status}`
+      );
+    }
+    return res.json();
+  })
+  .then((manifest) => {
+    const entry =
+      manifest.selectedEntry || manifest.jsEntries?.[0];
 
-  return cachedEntryPromise;
+    if (!entry) {
+      throw new Error("No Stockfish engine entry found.");
+    }
+
+    return `${assetBase}stockfish/${entry}`;
+  });
 }
 
 /**
