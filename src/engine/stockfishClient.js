@@ -12,32 +12,41 @@
 //    position always returns the exact same object — no re-searching, and
 //    no chance of two different numbers for one position in one session.
 
+
 let cachedEntryPromise = null;
 
 async function resolveEngineEntry() {
-const assetBase = import.meta.env.BASE_URL;
+  if (cachedEntryPromise) return cachedEntryPromise;
 
-cachedEntryPromise = fetch(
-  `${assetBase}stockfish/manifest.json`
-)
-  .then((res) => {
-    if (!res.ok) {
-      throw new Error(
-        `Stockfish manifest failed: HTTP ${res.status}`
-      );
-    }
-    return res.json();
-  })
-  .then((manifest) => {
-    const entry =
-      manifest.selectedEntry || manifest.jsEntries?.[0];
+  const assetBase = import.meta.env.BASE_URL;
 
-    if (!entry) {
-      throw new Error("No Stockfish engine entry found.");
-    }
+  cachedEntryPromise = fetch(
+    `${assetBase}stockfish/manifest.json`
+  )
+    .then((res) => {
+      if (!res.ok) {
+        throw new Error(
+          `Stockfish manifest failed: HTTP ${res.status}`
+        );
+      }
+      return res.json();
+    })
+    .then((manifest) => {
+      const entry =
+        manifest.selectedEntry || manifest.jsEntries?.[0];
 
-    return `${assetBase}stockfish/${entry}`;
-  });
+      if (!entry) {
+        throw new Error("No Stockfish engine entry found.");
+      }
+
+      return `${assetBase}stockfish/${entry}`;
+    })
+    .catch((error) => {
+      cachedEntryPromise = null;
+      throw error;
+    });
+
+  return cachedEntryPromise;
 }
 
 /**
